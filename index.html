@@ -1208,7 +1208,9 @@ function drawHUD() {
   const rec = bestM > 0 && meters > bestM ? ['новый рекорд!', '#7dff7a'] : [bestM ? 'рекорд ' + bestM + ' м' : 'забирайся выше', 'rgba(255,255,255,.7)'];
   text(rec[0], W / 2, 45, 11, rec[1], 'center', 'normal');
   // снежинки
-  ctx.fillStyle = HUD_BG; rr(10, 10, 84, 44, 14); ctx.fill();
+  ctx.font = `bold 22px ${FONT}`;
+  const cw = Math.max(76, 52 + ctx.measureText(String(collected)).width + 16);   // ширина по числу цифр
+  ctx.fillStyle = HUD_BG; rr(10, 10, cw, 44, 14); ctx.fill();
   flakeShape(32, 32, 10, t * 0.5, '#bff4ff', 2);
   text(String(collected), 52, 33, 22, '#ffffff', 'left');
   // пауза

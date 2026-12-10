@@ -93,10 +93,10 @@ if (TG) {
     try { TG.Accelerometer.start({ refresh_rate: 33 }); } catch (e) {}
   }
 }
-// Знак оси X у Telegram на iOS и Android может различаться: на Android наклон вправо даёт x < 0.
+// Знак оси X у Telegram одинаковый на iOS и Android (проверено на обоих): наклон вправо даёт x > 0.
 function tiltSpeed() {
   const x = Math.abs(tilt.x) < 0.2 ? 0 : tilt.x - Math.sign(tilt.x) * 0.2;   // мёртвая зона ~1°
-  return clamp((TG && TG.platform === 'ios' ? 1 : -1) * x * 430, -MAXV, MAXV);   // полная скорость при наклоне ~4,5°
+  return clamp(x * 430, -MAXV, MAXV);   // полная скорость при наклоне ~4,5°
 }
 function haptic(kind) {
   if (!TG || !TG.HapticFeedback) return;

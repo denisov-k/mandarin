@@ -1329,7 +1329,8 @@ function ruleIcon(kind, x, y) {
 // Стартовый экран: только суть. Остальное (бонусы, лёд, снеговики…) игра подсказывает при первой встрече.
 let titleH = 386;   // высота панели прошлого кадра: зависит от того, есть ли рекорд и строка про бросок
 function drawTitle() {
-  const top = Math.max(92, Math.round((H - titleH) / 2 - 30));
+  // по центру экрана; меню уже сдвинуто вниз на uiTop() (кнопки Telegram), поэтому вычитаем его, но под кнопки не залезаем
+  const top = Math.max(16, Math.round((H - titleH) / 2 - uiTop()));
   panel(top, titleH);
   text('Мандарин', W / 2, top + 58, 58, '#ff9a1f');
   text('Как высоко заберётся мандарин?', W / 2, top + 110, 16, '#ffffff', 'center', 'normal');
@@ -1373,10 +1374,18 @@ function drawTitle() {
   button('Рекорды', 252, y, 118, 48, false, openBoard);
   titleH = y + 48 + 18 - top;
 }
-function drawEnd() {
+// Рисует панель-экран по центру экрана: сдвигает и картинку, и области нажатия кнопок
+function centered(y0, h, draw) {
+  const dy = Math.max(16, Math.round((H - h) / 2 - uiTop())) - y0, n0 = buttons.length;
+  ctx.save(); ctx.translate(0, dy); draw(); ctx.restore();
+  for (const b of buttons.slice(n0)) b.y += dy;
+}
+function endH() { return canShare() ? 344 : 290; }   // без «Поделиться» панель ниже
+function drawEnd() { centered(200, endH(), drawEndPanel); }
+function drawEndPanel() {
   const ready = t - endT > 0.8;
   const [rl, rc] = rankLine();
-  panel(200, 344);
+  panel(200, endH());
   const title = { enemy: 'Снеговик сбил мандарина!', quit: 'Игра окончена' }[loseReason] || 'Мандарин сорвался!';
   text(title, W / 2, 244, loseReason === 'enemy' ? 24 : 28, '#ff9a1f');
   text('Он забрался на', W / 2, 280, 16, '#ffffff', 'center', 'normal');
@@ -1469,6 +1478,9 @@ function render() {
 }
 function drawPause() {
   ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, -uiTop(), W, H + uiTop());
+  centered(250, 230, drawPausePanel);
+}
+function drawPausePanel() {
   panel(250, 230);
   text('Пауза', W / 2, 296, 36, '#ffe9a6');
   text(`${meters} м · снежинки ${collected}`, W / 2, 336, 15, 'rgba(255,255,255,.8)', 'center', 'normal');

@@ -1163,6 +1163,8 @@ function checkHints() {
   if (!(tut & 2) && enemies.some(e => !e.dead && onScreen(e.y))) showHint(2, TG ? 'Коснись экрана — мандарин бросит дольку' : 'Кликни — мандарин бросит дольку');
   else if (!(tut & 4) && plats.some(p => p.item && onScreen(p.y))) showHint(4, 'Бонус! Запрыгни на ветку, чтобы взять его');
   else if (!(tut & 8) && plats.some(p => p.type === 'rot' && !p.broken && onScreen(p.y))) showHint(8, 'Коричневая гнилая ветка не держит');
+  else if (!(tut & 32) && plats.some(p => p.type === 'ice' && !p.broken && onScreen(p.y))) showHint(32, 'Ледяная ветка ломается после прыжка');
+  else if (!(tut & 64) && plats.some(p => p.gift && !p.giftOpen && onScreen(p.y))) showHint(64, 'Прыгни на подарок — подбросит очень высоко');
   else if (!(tut & 16) && icicles.some(ic => ic.warn > 0)) showHint(16, 'Красный треугольник — сверху летит сосулька');
 }
 function drawHint() {
@@ -1302,39 +1304,33 @@ function ruleIcon(kind, x, y) {
   }
   ctx.restore();
 }
-let titleBottom = 596;   // низ панели прошлого кадра: высота зависит от числа строк
+// Стартовый экран: только суть. Остальное (бонусы, лёд, снеговики…) игра подсказывает при первой встрече.
+let titleH = 386;   // высота панели прошлого кадра: зависит от того, есть ли рекорд и строка про бросок
 function drawTitle() {
-  panel(92, titleBottom - 92);
-  text('Мандарин', W / 2, 150, 54, '#ff9a1f');
-  const lines = ['Прыгай по веткам всё выше.', 'Как высоко заберётся мандарин?'];
-  lines.forEach((s, i) => text(s, W / 2, 204 + i * 24, 16, '#ffffff', 'center', 'normal'));
+  const top = Math.max(92, Math.round((H - titleH) / 2 - 30));
+  panel(top, titleH);
+  text('Мандарин', W / 2, top + 58, 58, '#ff9a1f');
+  text('Как высоко заберётся мандарин?', W / 2, top + 110, 16, '#ffffff', 'center', 'normal');
   const tiltRule = useTilt() || tilt.supported;
   const rules = [
-    [TG && tiltRule ? 'tilt' : 'move', TG ? (tiltRule ? 'наклон' : 'палец') : '← → / A D', TG ? (tiltRule ? 'наклоняй телефон влево и вправо' : 'слева или справа: туда и прыгнет') : 'влево и вправо'],
-    ['ball', TG ? (tiltRule ? 'касание' : '') : 'клик', TG ? 'бросить дольку в ту сторону' : 'бросить дольку в ту сторону'],
-    ['flake', 'снежинки', 'по 10 очков'],
-    ['gift', 'подарок', 'подбросит очень высоко'],
-    ['power', 'бонусы', 'ракета, щит, пружинки'],
-    ['ice', 'лёд', 'ломается после прыжка'],
-    ['rot', 'гнилая ветка', 'ломается сразу'],
-    ['snowman', 'снеговик', 'прыгни сверху или сбей долькой'],
-    ['icicle', 'сосульки', 'сбивают вниз, следи за'],
+    [TG && tiltRule ? 'tilt' : 'move', TG ? (tiltRule ? 'наклон' : 'палец') : '← → / A D', TG && !tiltRule ? 'слева или справа' : 'двигаться'],
+    ['ball', TG ? (tiltRule ? 'касание' : '') : 'клик', 'бросить дольку'],
+    ['flake', 'снежинки', '+10 очков'],
   ].filter(r => r[1]);                                         // без акселерометра бросать нечем — строку прячем
-  // ширина блока по самой длинной строке, чтобы поставить его по центру
   const widths = rules.map(([icon, a, b]) => {
-    ctx.font = `bold 14px ${FONT}`; const aw = ctx.measureText(a).width;
-    ctx.font = `normal 14px ${FONT}`; const bw = ctx.measureText(b).width;
-    return { aw, bw, full: 30 + aw + 8 + bw + (icon === 'icicle' ? 18 : 0) };
+    ctx.font = `bold 15px ${FONT}`; const aw = ctx.measureText(a).width;
+    ctx.font = `normal 15px ${FONT}`; const bw = ctx.measureText(b).width;
+    return { aw, full: 32 + aw + 8 + bw };
   });
   const x0 = Math.round((W - Math.max(...widths.map(w => w.full))) / 2);
+  let y = top + 152;
   rules.forEach(([icon, a, b], i) => {
-    const y = 266 + i * 27, { aw, bw } = widths[i];   // последняя строка: 266 + (n-1)*27
     ruleIcon(icon, x0 + 11, y);
-    text(a, x0 + 30, y + 1, 14, '#ffd27a', 'left');
-    text(b, x0 + 30 + aw + 8, y + 1, 14, 'rgba(255,255,255,.85)', 'left', 'normal');
-    if (icon === 'icicle') ruleIcon('warn', x0 + 30 + aw + 8 + bw + 11, y + 1);
+    text(a, x0 + 32, y + 1, 15, '#ffd27a', 'left');
+    text(b, x0 + 32 + widths[i].aw + 8, y + 1, 15, 'rgba(255,255,255,.85)', 'left', 'normal');
+    y += 30;
   });
-  let y = 266 + (rules.length - 1) * 27 + 34;
+  y += 24;
   // выбор шапки
   ctx.fillStyle = 'rgba(255,255,255,.07)'; rr(60, y - 22, W - 120, 44, 22); ctx.fill();
   const open = HATS.filter(unlocked), cur = HATS.find(h => h.id === curHat()), next = HATS.find(h => !unlocked(h));
@@ -1349,11 +1345,11 @@ function drawTitle() {
     buttons.push({ x: W - 110, y: y - 24, w: 60, h: 48, act: () => cycleHat(1) });
     buttons.push({ x: 110, y: y - 24, w: W - 220, h: 48, act: () => cycleHat(1) });
   }
-  y += 38;
+  y += 40;
   if (best) { text('Твой рекорд: ' + best + (bestM ? ` (${bestM} м)` : ''), W / 2, y + 2, 14, '#bff4ff', 'center', 'normal'); y += 24; }
   button('Играть', 50, y, 190, 48, true, startGame);
   button('Рекорды', 252, y, 118, 48, false, openBoard);
-  titleBottom = y + 48 + 14;
+  titleH = y + 48 + 18 - top;
 }
 function drawEnd() {
   const ready = t - endT > 0.8;

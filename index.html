@@ -54,7 +54,7 @@ const FONT = '"Trebuchet MS","Segoe UI",system-ui,sans-serif';
 
 // ---------- параметры ----------
 const GROUND = 680;        // верх снежной земли (мир)
-const MS_STEP = 100;       // метров между праздничными ветками
+const MS_STEP = 250;       // метров между праздничными ветками (совпадает с высотами шапок)
 const FULL_HARD = 600;     // на этой высоте (м) сложность максимальная
 const MIN_GAP = 55, MAX_GAP = 145;   // разрыв между ветками по высоте, px
 const G = 1500, JUMP = 740, SPRING = 1180, ACC = 1900, MAXV = 330;
@@ -630,7 +630,8 @@ function update(dt) {
   // новая шапка открылась прямо в забеге
   for (const h of HATS) if (h.m > runBest && meters >= h.m) {
     runBest = h.m; bestM = Math.max(bestM, meters); store.set('mandarin_best_m', bestM);
-    bannerText = 'Новая шапка!'; bannerSub = h.name + ' — выбери на старте'; banner = 2.4; sfx('power'); haptic('success');
+    if (bannerText === h.m + ' метров!' && banner > 0) bannerSub = 'Новая шапка: ' + h.name + '!';   // совпало с праздником
+    else { bannerText = 'Новая шапка!'; bannerSub = h.name + ' — выбери в меню'; banner = 2.4; sfx('power'); haptic('success'); }
   }
   // сосульки
   const k = clamp(meters / FULL_HARD, 0, 1);

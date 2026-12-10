@@ -256,6 +256,7 @@ function glowSprite(rad, rgb, a0) {
 const SPR = {
   moonGlow: glowSprite(90, '255,245,210', 0.35),
   festGlow: glowSprite(140, '255,220,100', 1),
+  bannerShade: glowSprite(120, '4,7,22', 0.8),
   lights: {},
 };
 // лампочка гирлянды: ореол + сама лампа; вариант «выключена» — серая
@@ -695,7 +696,7 @@ function drawBg() {
   ctx.globalAlpha = clamp((1600 - mt) / 400, 0, 1);       // луна уходит, когда начинается космос
 
   // луна
-  const my = 105 - rise * 0.02;
+  const my = safeTop + 125 - rise * 0.02;                  // ниже верхней панели, сколько бы места ни заняли кнопки Telegram
   ctx.drawImage(SPR.moonGlow, 240, my - 90, 180, 180);
   ctx.fillStyle = '#fff3cf'; ctx.beginPath(); ctx.arc(330, my, 28, 0, 6.283); ctx.fill();
   ctx.fillStyle = 'rgba(220,200,150,.5)';
@@ -1221,7 +1222,7 @@ function drawHUD() {
   text(rec[0], W / 2, 45, 11, rec[1], 'center', 'normal');
   // снежинки
   ctx.font = `bold 22px ${FONT}`;
-  const cw = Math.max(76, 52 + ctx.measureText(String(collected)).width + 16);   // ширина по числу цифр
+  const cw = 54 + ctx.measureText(String(collected)).width;   // ширина по числу цифр, отступы слева и справа по 12
   ctx.fillStyle = HUD_BG; rr(10, 10, cw, 44, 14); ctx.fill();
   flakeShape(32, 32, 10, t * 0.5, '#bff4ff', 2);
   text(String(collected), 52, 33, 22, '#ffffff', 'left');
@@ -1248,6 +1249,7 @@ function drawHUD() {
   if (banner > 0 && state === 'play') {
     const a = Math.min(1, banner * 1.5), sc = 1 + 0.15 * Math.max(0, banner - 1.8) * 5;
     ctx.save(); ctx.globalAlpha = a; ctx.translate(W / 2, H * 0.26); ctx.scale(sc, sc);
+    ctx.drawImage(SPR.bannerShade, -190, -62, 380, 140);      // мягкая подложка: текст читается поверх веток
     text(bannerText, 0, 0, 34, '#ffd54a');
     text(bannerSub, 0, 34, 16, '#ffffff', 'center', 'normal');
     ctx.restore();

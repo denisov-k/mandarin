@@ -149,25 +149,41 @@ function shareResult() {
 function camBase() { return 720 - H; }   // положение камеры, при котором земля у нижнего края
 function genLevel() {
   plats = [{ x: 0, y: GROUND, w: W, type: 'ground', seed: 0 }];
-  flakes = []; enemies = []; genY = GROUND; genMs = MS_STEP;
+  flakes = []; enemies = []; genY = GROUND; genMs = MS_STEP; genPrev = null;
   // зоны метели: участки по 60-110 м, первая после 250 м
   windZones = [];
   for (let m = rand(250, 400); m < 30000; m += rand(260, 460)) windZones.push({ from: m, to: m + rand(60, 110), dir: Math.random() < 0.5 ? -1 : 1 });
   extendLevel(camBase());
 }
+// Проходимость: за время прыжка на высоту g мандарин успевает сместиться вбок на reachX(g) px.
+const tLand = g => (JUMP + Math.sqrt(Math.max(0, JUMP * JUMP - 2 * G * g))) / G;
+function reachX(g) { const ta = MAXV / ACC, t = tLand(g); return t <= ta ? ACC * t * t / 2 : MAXV * (t - ta) + MAXV * ta / 2; }
+// Сколько пройти вбок от ветки a до ветки b (с переходом через край экрана). С обычной ветки можно
+// перепрыгнуть в удобную точку, поэтому считаем от ближнего края; со льда и гирлянды — от дальнего.
+function sideNeed(a, x, w) {
+  const once = a.type === 'ice' || a.type === 'lamp';
+  const dist = sx => { let d = 1e9; for (const off of [-W - 2 * R, 0, W + 2 * R]) { const l = x - 10 + off, r = x + w + 10 + off; d = Math.min(d, sx < l ? l - sx : sx > r ? sx - r : 0); } return d; };
+  const ends = [a.x, a.x + a.w].map(dist);
+  return once ? Math.max(...ends) : Math.min(...ends);
+}
+const SIDE_SLACK = 60;   // запас по горизонтали, px: переход не должен требовать идеальной игры
+let genPrev = null;
 // Достраивает ветки выше камеры и убирает те, что далеко внизу.
 function extendLevel(cam) {
   while (genY > cam - 400) {
     const k = clamp((GROUND - genY) / 10 / FULL_HARD, 0, 1);  // 0 внизу, 1 на высоте FULL_HARD
     let y = genY - rand(MIN_GAP + 45 * k, 85 + 60 * k);        // максимум MAX_GAP < высоты прыжка 182
+    if (genPrev && genPrev.type === 'vmove') y = Math.max(y, genY - 120);   // лифт может опустить на 24 px
     const fy = GROUND - genMs * 10;                            // стоя здесь, игрок на высоте genMs метров
     if (y < fy + MIN_GAP) {                                    // ветка встала бы вплотную к праздничной или выше неё
-      if (genY - fy > MAX_GAP) y = (genY + fy) / 2;            // далеко: промежуточная ветка посередине
+      const maxGap = genPrev && genPrev.type === 'vmove' ? 120 : MAX_GAP;
+      if (genY - fy > maxGap) y = (genY + fy) / 2;             // далеко: промежуточная ветка посередине
       else y = fy;                                             // иначе сразу праздничная, ровно на отметке
     }
     if (y === fy) {
       const w = 190;
-      plats.push({ x: (W - w) / 2, y, w, type: 'fest', seed: 1, label: genMs + ' м', broken: false, gift: false });
+      const fp = { x: (W - w) / 2, y, w, type: 'fest', seed: 1, label: genMs + ' м', broken: false, gift: false };
+      plats.push(fp); genPrev = fp;
       genMs += MS_STEP; genY = y;
       continue;
     }
@@ -177,9 +193,17 @@ function extendLevel(cam) {
     if (k > 0.1 && r < 0.10 + 0.18 * k) type = 'ice';
     else if (k > 0.2 && r < 0.30 + 0.22 * k) type = 'move';
     else if (k > 0.15 && r > 0.86) type = 'lamp';                        // гирлянда гаснет после прыжка
-    else if (k > 0.3 && r > 0.76 && gap <= 120) type = 'vmove';          // ездит вверх-вниз
+    else if (k > 0.3 && r > 0.76 && gap <= 120 && !(genPrev && genPrev.type === 'vmove')) type = 'vmove';   // ездит вверх-вниз, не два подряд
+    // по горизонтали: случайно, но с запасом SIDE_SLACK; движущиеся ветки сами подъезжают
+    let px = rand(8, W - w - 8);
+    if (genPrev && genPrev.type !== 'ground' && type !== 'move' && genPrev.type !== 'move') {
+      const g = genY - y + (type === 'vmove' ? 24 : 0) + (genPrev.type === 'vmove' ? 24 : 0);
+      const lim = reachX(g) - SIDE_SLACK;
+      for (let tries = 0; tries < 12 && sideNeed(genPrev, px, w) > lim; tries++) px = rand(8, W - w - 8);
+      if (sideNeed(genPrev, px, w) > lim) px = clamp(genPrev.x + genPrev.w / 2 - w / 2, 8, W - w - 8);   // прямо над
+    }
     const p = {
-      x: rand(8, W - w - 8), y, w, type, seed: Math.floor(Math.random() * 8),
+      x: px, y, w, type, seed: Math.floor(Math.random() * 8),
       vx: type === 'move' ? rand(55, 85 + 65 * k) * (Math.random() < 0.5 ? -1 : 1) : 0,
       baseY: y, ph: Math.random() * 6.28, timer: 0,
       broken: false, gift: false, giftOpen: false, item: null
@@ -188,7 +212,7 @@ function extendLevel(cam) {
     else if ((type === 'branch' || type === 'move') && y < GROUND - 800 && Math.random() < 0.035) {
       const q = Math.random(); p.item = q < 0.35 ? 'rocket' : q < 0.7 ? 'shield' : 'springs';
     }
-    plats.push(p);
+    plats.push(p); genPrev = p;
     // в широком промежутке: гнилая ветка-обманка или снеговик (не ближе 50 px к соседям)
     if (gap >= 110 && genY < GROUND - 200) {
       const midY = genY - gap / 2, q = Math.random();

@@ -96,7 +96,7 @@ if (TG) {
 // Знак оси X у Telegram на iOS и Android может различаться: на Android наклон вправо даёт x < 0.
 function tiltSpeed() {
   const x = Math.abs(tilt.x) < 0.2 ? 0 : tilt.x - Math.sign(tilt.x) * 0.2;   // мёртвая зона ~1°
-  return clamp((TG && TG.platform === 'ios' ? 1 : -1) * x * 280, -MAXV, MAXV);   // полная скорость при наклоне ~7°
+  return clamp((TG && TG.platform === 'ios' ? 1 : -1) * x * 430, -MAXV, MAXV);   // полная скорость при наклоне ~4,5°
 }
 function haptic(kind) {
   if (!TG || !TG.HapticFeedback) return;
@@ -503,7 +503,7 @@ function update(dt) {
   if (P.stun > 0) { P.stun -= dt; dir = 0; }
   if (tiltOn && P.stun <= 0) {
     const tv = tiltSpeed();
-    P.vx += (tv - P.vx) * Math.min(1, dt * 10);
+    P.vx += (tv - P.vx) * Math.min(1, dt * 16);            // быстрый отклик на наклон
     if (Math.abs(tv) > 25) P.face = Math.sign(tv);
   } else if (dir) { P.vx += dir * ACC * dt; P.face = dir; } else P.vx *= Math.pow(0.004, dt);
   // метель сносит вбок

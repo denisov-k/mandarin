@@ -1395,7 +1395,10 @@ function centered(y0, h, draw) {
   ctx.save(); ctx.translate(0, dy); draw(); ctx.restore();
   for (const b of buttons.slice(n0)) b.y += dy;
 }
-function endH() { return canShare() ? 344 : 290; }   // без «Поделиться» панель ниже
+function endH() { return 344; }
+function toMenu() {                                          // на стартовый экран: сменить шапку и т.п.
+  state = 'title'; closeBoard(); hatView = -1; genLevel(); resetPlayer(); camY = camBase();
+}
 function drawEnd() { centered(200, endH(), drawEndPanel); }
 function drawEndPanel() {
   const ready = t - endT > 0.8;
@@ -1410,7 +1413,8 @@ function drawEndPanel() {
   text(rl, W / 2, 412, 15, rc, 'center', 'normal');
   if (ready) {
     button('Ещё раз', 50, 428, 190, 48, true, startGame); button('Рекорды', 252, 428, 118, 48, false, openBoard);
-    if (canShare()) button('Поделиться результатом', 50, 486, 320, 42, false, shareResult);
+    if (canShare()) { button('Поделиться', 50, 486, 190, 42, false, shareResult); button('Меню', 252, 486, 118, 42, false, toMenu); }
+    else button('Меню', 50, 486, 320, 42, false, toMenu);
   }
 }
 function drawBoard() {

@@ -19,7 +19,8 @@
 'use strict';
 // ---------- базовое ----------
 const W = 420; let H = 720;   // высота подстраивается под пропорции окна (720..940)
-const cv = document.getElementById('c'), ctx = cv.getContext('2d', { alpha: false });
+const cv = document.getElementById('c');
+let ctx = cv.getContext('2d', { alpha: false });   // let: спрайты веток рисуются теми же функциями в свой холст
 let scale = 1, dpr = 1;
 // Качество: 3 — полное (плотность до 2), 2 — до 1.5, 1 — 1 и без тяжёлых эффектов, 0 — 0.75 и без эффектов.
 // Снижается само, если кадры не успевают (см. perfWatch), и запоминается на устройстве.
@@ -861,6 +862,81 @@ function drawLights(x, y, w, seed) {
     ctx.drawImage(lightSprite(c, on), lx - 8, ly - 8, 16, 16);
   }
 }
+// Неподвижная часть ветки рисуется один раз в отдельный холст (p.spr), а в кадре — одним drawImage.
+// Раньше каждая ветка давала ~30 отдельных заливок за кадр, на слабых Android это главная нагрузка.
+const SPR_PAD = 14, SPR_H = 72;
+function platBody(p, x, sy) {
+  const w = p.w;
+  if (p.type === 'fest') {
+    ctx.fillStyle = '#7a5208'; rr(x, sy + 4, w, 16, 8); ctx.fill();
+    const gg = ctx.createLinearGradient(0, sy, 0, sy + 16);
+    gg.addColorStop(0, '#ffe27a'); gg.addColorStop(1, '#d99a1a');
+    ctx.fillStyle = gg; rr(x, sy, w, 16, 8); ctx.fill();
+    ctx.fillStyle = '#f4fbff'; rr(x + 3, sy - 4, w - 6, 7, 4); ctx.fill();
+    // табличка с высотой
+    const cx = x + w / 2;
+    ctx.strokeStyle = '#d99a1a'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx - 22, sy + 16); ctx.lineTo(cx - 16, sy + 30); ctx.moveTo(cx + 22, sy + 16); ctx.lineTo(cx + 16, sy + 30); ctx.stroke();
+    ctx.fillStyle = '#b81f2f'; rr(cx - 34, sy + 28, 68, 24, 7); ctx.fill();
+    text(p.label, cx, sy + 41, 14, '#fff3cf');
+    return;
+  }
+  if (p.type === 'rot') {
+    ctx.fillStyle = '#3a2614'; rr(x, sy + 3, w, 12, 6); ctx.fill();
+    ctx.fillStyle = '#6b4a2b'; rr(x, sy, w, 12, 6); ctx.fill();
+    ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(x + w * 0.35, sy); ctx.lineTo(x + w * 0.4, sy + 6); ctx.lineTo(x + w * 0.33, sy + 12);
+    ctx.moveTo(x + w * 0.7, sy + 1); ctx.lineTo(x + w * 0.66, sy + 7); ctx.stroke();
+    ctx.fillStyle = '#8a6a3a'; ctx.beginPath();
+    for (let i = 8; i < w - 6; i += 13) { ctx.moveTo(x + i - 3, sy + 11); ctx.lineTo(x + i + 3, sy + 11); ctx.lineTo(x + i + 1, sy + 16); ctx.closePath(); }
+    ctx.fill();
+    return;
+  }
+  if (p.type === 'ice') {
+    const g = ctx.createLinearGradient(0, sy, 0, sy + 14);
+    g.addColorStop(0, 'rgba(225,247,255,.95)'); g.addColorStop(1, 'rgba(120,190,235,.85)');
+    ctx.fillStyle = g; rr(x, sy, w, 13, 5); ctx.fill();
+    ctx.fillStyle = 'rgba(160,215,245,.9)'; ctx.beginPath();
+    for (let i = 8; i < w - 6; i += 14) {
+      const l = 6 + ((i * 7 + p.seed * 3) % 9);
+      ctx.moveTo(x + i - 4, sy + 12); ctx.lineTo(x + i + 4, sy + 12); ctx.lineTo(x + i, sy + 12 + l); ctx.closePath();
+    }
+    ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(x + 8, sy + 4); ctx.lineTo(x + w * 0.4, sy + 4); ctx.stroke();
+    return;
+  }
+  // ветка ёлки (обычная, движущаяся, гирлянда, лифт)
+  ctx.fillStyle = '#0e3d27'; rr(x, sy + 4, w, 14, 7); ctx.fill();
+  ctx.fillStyle = p.type === 'move' ? '#2a8a55' : '#1f7a45'; rr(x, sy, w, 14, 7); ctx.fill();
+  ctx.fillStyle = '#16603a'; ctx.beginPath();
+  for (let i = 7; i < w - 4; i += 9) { ctx.moveTo(x + i - 4, sy + 13); ctx.lineTo(x + i + 4, sy + 13); ctx.lineTo(x + i, sy + 19); ctx.closePath(); }
+  ctx.fill();
+  ctx.fillStyle = '#f4fbff'; rr(x + 3, sy - 4, w - 6, 7, 4); ctx.fill();
+  ctx.beginPath();
+  for (let i = 10; i < w - 8; i += 18) { ctx.moveTo(x + i + 5, sy - 2); ctx.arc(x + i, sy - 2, 5, 0, Math.PI, true); }
+  ctx.fill();
+  if (p.type === 'lamp') {                                     // провод толстой гирлянды; лампы рисуются в кадре
+    ctx.strokeStyle = '#2b2b3a'; ctx.lineWidth = 1.5; ctx.beginPath();
+    for (let i = 0; i <= w; i += 4) ctx.lineTo(x + i, sy + 15 + Math.sin(i * 0.12) * 3);
+    ctx.stroke();
+  }
+  if (p.type === 'vmove') {                                    // стрелки вверх-вниз
+    ctx.fillStyle = 'rgba(190,230,255,.85)'; ctx.beginPath();
+    for (const ax of [x - 8, x + w + 8]) {
+      ctx.moveTo(ax, sy - 6); ctx.lineTo(ax - 4, sy); ctx.lineTo(ax + 4, sy); ctx.closePath();
+      ctx.moveTo(ax, sy + 18); ctx.lineTo(ax - 4, sy + 12); ctx.lineTo(ax + 4, sy + 12); ctx.closePath();
+    }
+    ctx.fill();
+  }
+}
+function platSprite(p) {
+  if (p.spr) return p.spr;
+  const main = ctx;
+  try { p.spr = sprite(p.w + SPR_PAD * 2, SPR_H, c => { ctx = c; platBody(p, SPR_PAD, SPR_PAD); }); }
+  finally { ctx = main; }
+  return p.spr;
+}
 function drawPlatform(p) {
   const sy = p.y - camY;
   if (sy < -60 || sy > H + 40) return;
@@ -873,75 +949,26 @@ function drawPlatform(p) {
     ctx.lineTo(W, H + 200); ctx.lineTo(0, H + 200); ctx.closePath(); ctx.fill();
     return;
   }
-  if (p.type === 'fest') {
-    ctx.globalAlpha = 0.22 + 0.1 * Math.sin(t * 3);
-    if (!lowFx()) ctx.drawImage(SPR.festGlow, W / 2 - 140, sy - 140, 280, 280);
-    ctx.globalAlpha = 1;
-    ctx.fillStyle = '#7a5208'; rr(x, sy + 4, w, 16, 8); ctx.fill();
-    const gg = ctx.createLinearGradient(0, sy, 0, sy + 16);
-    gg.addColorStop(0, '#ffe27a'); gg.addColorStop(1, '#d99a1a');
-    ctx.fillStyle = gg; rr(x, sy, w, 16, 8); ctx.fill();
-    ctx.fillStyle = '#f4fbff'; rr(x + 3, sy - 4, w - 6, 7, 4); ctx.fill();
-    drawLights(x, sy + 1, w, 2);
-    // табличка с высотой
-    ctx.strokeStyle = '#d99a1a'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(W / 2 - 22, sy + 16); ctx.lineTo(W / 2 - 16, sy + 30); ctx.moveTo(W / 2 + 22, sy + 16); ctx.lineTo(W / 2 + 16, sy + 30); ctx.stroke();
-    ctx.fillStyle = '#b81f2f'; rr(W / 2 - 34, sy + 28, 68, 24, 7); ctx.fill();
-    text(p.label, W / 2, sy + 41, 14, '#fff3cf');
-    return;
-  }
   if (p.broken) return;
-  if (p.type === 'rot') {
-    ctx.fillStyle = '#3a2614'; rr(x, sy + 3, w, 12, 6); ctx.fill();
-    ctx.fillStyle = '#6b4a2b'; rr(x, sy, w, 12, 6); ctx.fill();
-    ctx.strokeStyle = '#2a1a0c'; ctx.lineWidth = 1.5;
-    ctx.beginPath(); ctx.moveTo(x + w * 0.35, sy); ctx.lineTo(x + w * 0.4, sy + 6); ctx.lineTo(x + w * 0.33, sy + 12);
-    ctx.moveTo(x + w * 0.7, sy + 1); ctx.lineTo(x + w * 0.66, sy + 7); ctx.stroke();
-    ctx.fillStyle = '#8a6a3a';
-    for (let i = 8; i < w - 6; i += 13) { ctx.beginPath(); ctx.moveTo(x + i - 3, sy + 11); ctx.lineTo(x + i + 3, sy + 11); ctx.lineTo(x + i + 1, sy + 16); ctx.closePath(); ctx.fill(); }
-    return;
+  if (p.type === 'fest' && !lowFx()) {
+    ctx.globalAlpha = 0.22 + 0.1 * Math.sin(t * 3);
+    ctx.drawImage(SPR.festGlow, W / 2 - 140, sy - 140, 280, 280);
+    ctx.globalAlpha = 1;
   }
-  if (p.type === 'ice') {
-    const g = ctx.createLinearGradient(0, sy, 0, sy + 14);
-    g.addColorStop(0, 'rgba(225,247,255,.95)'); g.addColorStop(1, 'rgba(120,190,235,.85)');
-    ctx.fillStyle = g; rr(x, sy, w, 13, 5); ctx.fill();
-    ctx.fillStyle = 'rgba(160,215,245,.9)';
-    for (let i = 8; i < w - 6; i += 14) {
-      const l = 6 + ((i * 7 + p.seed * 3) % 9);
-      ctx.beginPath(); ctx.moveTo(x + i - 4, sy + 12); ctx.lineTo(x + i + 4, sy + 12); ctx.lineTo(x + i, sy + 12 + l); ctx.closePath(); ctx.fill();
-    }
-    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.moveTo(x + 8, sy + 4); ctx.lineTo(x + w * 0.4, sy + 4); ctx.stroke();
-    return;
-  }
-  // ветка ёлки (обычная, движущаяся, гирлянда, лифт)
   const fading = p.type === 'lamp' && p.timer > 0;
   if (fading) ctx.globalAlpha = clamp(p.timer / 0.5, 0.25, 1) * (Math.sin(t * 40) > -0.6 ? 1 : 0.55);
-  ctx.fillStyle = '#0e3d27'; rr(x, sy + 4, w, 14, 7); ctx.fill();
-  ctx.fillStyle = p.type === 'move' ? '#2a8a55' : '#1f7a45'; rr(x, sy, w, 14, 7); ctx.fill();
-  ctx.fillStyle = '#16603a';
-  for (let i = 7; i < w - 4; i += 9) { ctx.beginPath(); ctx.moveTo(x + i - 4, sy + 13); ctx.lineTo(x + i + 4, sy + 13); ctx.lineTo(x + i, sy + 19); ctx.closePath(); ctx.fill(); }
-  if (p.type === 'move') {
+  ctx.drawImage(platSprite(p), x - SPR_PAD, sy - SPR_PAD, w + SPR_PAD * 2, SPR_H);
+  if (p.type === 'fest') { drawLights(x, sy + 1, w, 2); return; }
+  if (p.type === 'rot' || p.type === 'ice') return;
+  if (p.type === 'move') {                                     // гирлянда-змейка шевелится
     ctx.strokeStyle = '#ffcf3a'; ctx.lineWidth = 2.5; ctx.beginPath();
-    for (let i = 0; i <= w; i += 4) ctx.lineTo(x + i, sy + 16 + Math.sin(i * 0.35 + t * 6) * 2.5);
+    for (let i = 0; i <= w; i += 6) ctx.lineTo(x + i, sy + 16 + Math.sin(i * 0.35 + t * 6) * 2.5);
     ctx.stroke();
   }
-  ctx.fillStyle = '#f4fbff'; rr(x + 3, sy - 4, w - 6, 7, 4); ctx.fill();
-  for (let i = 10; i < w - 8; i += 18) { ctx.beginPath(); ctx.arc(x + i, sy - 2, 5, Math.PI, 0); ctx.fill(); }
-  if (p.type === 'lamp') {                                     // толстая гирлянда с крупными лампами
-    ctx.strokeStyle = '#2b2b3a'; ctx.lineWidth = 1.5; ctx.beginPath();
-    for (let i = 0; i <= w; i += 4) ctx.lineTo(x + i, sy + 15 + Math.sin(i * 0.12) * 3);
-    ctx.stroke();
+  if (p.type === 'lamp') {
     for (let i = 10; i < w - 6; i += 16) {
       const c = LIGHTS[(i / 16 | 0) % LIGHTS.length], on = !fading || Math.sin(t * 30 + i) > 0;
       ctx.fillStyle = on ? c : '#444'; ctx.beginPath(); ctx.ellipse(x + i, sy + 20 + Math.sin(i * 0.12) * 3, 3.5, 5, 0, 0, 6.283); ctx.fill();
-    }
-  }
-  if (p.type === 'vmove') {                                    // стрелки вверх-вниз
-    ctx.fillStyle = 'rgba(190,230,255,.85)';
-    for (const ax of [x - 8, x + w + 8]) {
-      ctx.beginPath(); ctx.moveTo(ax, sy - 6); ctx.lineTo(ax - 4, sy); ctx.lineTo(ax + 4, sy); ctx.closePath(); ctx.fill();
-      ctx.beginPath(); ctx.moveTo(ax, sy + 18); ctx.lineTo(ax - 4, sy + 12); ctx.lineTo(ax + 4, sy + 12); ctx.closePath(); ctx.fill();
     }
   }
   drawLights(x, sy, w, p.seed);
@@ -1536,12 +1563,15 @@ function render() {
 }
 function drawPause() {
   ctx.fillStyle = 'rgba(0,0,0,.45)'; ctx.fillRect(0, -uiTop(), W, H + uiTop());
-  centered(250, 230, drawPausePanel);
+  centered(250, 244, drawPausePanel);
 }
 function drawPausePanel() {
-  panel(250, 230);
+  panel(250, 244);
   text('Пауза', W / 2, 296, 36, '#ffe9a6');
   text(`${meters} м · снежинки ${collected}`, W / 2, 336, 15, 'rgba(255,255,255,.8)', 'center', 'normal');
+  // для диагностики на слабых телефонах: кадров в секунду, мс на кадр (расчёт/рисование), качество
+  text(`${stat.fps} к/с · ${stat.upd.toFixed(1)}/${stat.rnd.toFixed(1)} мс · Q${quality} · ${cv.width}×${cv.height}`,
+    W / 2, 477, 11, 'rgba(255,255,255,.45)', 'center', 'normal');
   button('Продолжить', 70, 362, 280, 48, true, () => { paused = false; });
   button('Закончить игру', 70, 418, 280, 44, false, () => { paused = false; lose('quit'); });
 }
@@ -1562,11 +1592,22 @@ function perfWatch(raw) {
     quality--; store.set('mandarin_q', quality); perf.cool = 3; resize();
   }
 }
+const stat = { fps: 0, upd: 0, rnd: 0, n: 0, time: 0, u: 0, r: 0 };
+function statTick(raw, u, r) {
+  if (paused) return;                       // на паузе показываем цифры, снятые в игре
+  stat.n++; stat.time += raw; stat.u += u; stat.r += r;
+  if (stat.time >= 1) {
+    stat.fps = Math.round(stat.n / stat.time); stat.upd = stat.u / stat.n; stat.rnd = stat.r / stat.n;
+    stat.n = stat.time = stat.u = stat.r = 0;
+  }
+}
 function frame(now) {
   const raw = (now - last) / 1000;
   const dt = Math.min(0.033, raw); last = now;
   perfWatch(raw);
-  update(dt); render(); musicTick();
+  const t0 = performance.now(); update(dt);
+  const t1 = performance.now(); render(); musicTick();
+  statTick(raw, t1 - t0, performance.now() - t1);
   requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);

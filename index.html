@@ -356,8 +356,8 @@ function tryStart() {
 cv.addEventListener('pointerdown', e => {
   e.preventDefault(); initAudio();
   const p = toLocal(e);
-  if (p.x > W - 52 && p.y > safeTop && p.y < 52 + safeTop) { toggleMute(); return; }
-  if (state === 'play' && !paused && p.x > W - 96 && p.x < W - 52 && p.y > safeTop && p.y < 52 + safeTop) { paused = true; return; }
+  if (p.x > W - 57 && p.y > safeTop + 4 && p.y < 60 + safeTop) { toggleMute(); return; }
+  if (state === 'play' && !paused && p.x > W - 108 && p.x < W - 57 && p.y > safeTop + 4 && p.y < 60 + safeTop) { paused = true; return; }
   if (state === 'play') {
     if (paused) {
       const by = p.y - uiTop();
@@ -1171,46 +1171,63 @@ function drawHint() {
   if (hintT <= 0 || state !== 'play') return;
   ctx.save(); ctx.globalAlpha = Math.min(1, hintT * 2, (3.8 - hintT) * 4);
   ctx.font = `bold 15px ${FONT}`; const w = Math.min(W - 30, ctx.measureText(hint).width + 32);
-  ctx.fillStyle = 'rgba(8,12,36,.85)'; rr(W / 2 - w / 2, H * 0.7, w, 38, 19); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,200,90,.5)'; ctx.lineWidth = 1.5; rr(W / 2 - w / 2, H * 0.7, w, 38, 19); ctx.stroke();
-  text(fitText(hint, w - 20, 15), W / 2, H * 0.7 + 20, 15, '#ffe9a6');
+  ctx.fillStyle = 'rgba(8,12,36,.85)'; rr(W / 2 - w / 2, H - 112, w, 38, 19); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,200,90,.5)'; ctx.lineWidth = 1.5; rr(W / 2 - w / 2, H - 112, w, 38, 19); ctx.stroke();
+  text(fitText(hint, w - 20, 15), W / 2, H - 92, 15, '#ffe9a6');
   ctx.restore();
 }
 
 // ---------- HUD и экраны ----------
 function fmt2(n) { return String(n).padStart(2, '0'); }
-function drawHUD() {
-  ctx.fillStyle = 'rgba(5,10,30,.55)'; rr(W / 2 - 70, 10, 140, 52, 14); ctx.fill();
-  text(meters + ' м', W / 2, 30, 26, '#ffe9a6');
-  text(best ? 'рекорд ' + best + ' очков' : 'забирайся выше', W / 2, 51, 11, 'rgba(255,255,255,.7)', 'center', 'normal');
-
-  ctx.fillStyle = 'rgba(5,10,30,.55)'; rr(10, 14, 82, 36, 12); ctx.fill();
-  flakeShape(30, 32, 9, t * 0.5, '#bff4ff', 2);
-  text(String(collected), 50, 33, 20, '#ffffff', 'left');
-
-  // пауза
-  if (state === 'play') {
-    ctx.fillStyle = 'rgba(5,10,30,.55)'; rr(W - 90, 14, 36, 36, 12); ctx.fill();
-    ctx.fillStyle = '#fff'; rr(W - 79, 23, 5, 18, 2); ctx.fill(); rr(W - 70, 23, 5, 18, 2); ctx.fill();
+// Верхняя панель: все плашки одной высоты (44) на одной линии, под ними лёгкое затемнение
+const HUD_BG = 'rgba(6,10,32,.78)';
+let hudShade = { key: -1, g: null };
+function drawHudShade() {
+  if (hudShade.key !== safeTop) {
+    const g = ctx.createLinearGradient(0, -safeTop, 0, 86);
+    g.addColorStop(0, 'rgba(4,7,22,.55)'); g.addColorStop(1, 'rgba(4,7,22,0)');
+    hudShade = { key: safeTop, g };
   }
-  // звук
-  ctx.fillStyle = 'rgba(5,10,30,.55)'; rr(W - 48, 14, 36, 36, 12); ctx.fill();
+  ctx.fillStyle = hudShade.g; ctx.fillRect(0, -safeTop, W, 86 + safeTop);
+}
+function drawSoundBtn() {
+  ctx.fillStyle = HUD_BG; rr(W - 54, 10, 44, 44, 14); ctx.fill();
+  ctx.save(); ctx.translate(-4, 0);
   ctx.fillStyle = '#fff';
   ctx.beginPath(); ctx.moveTo(W - 39, 27); ctx.lineTo(W - 34, 27); ctx.lineTo(W - 27, 21); ctx.lineTo(W - 27, 43); ctx.lineTo(W - 34, 37); ctx.lineTo(W - 39, 37); ctx.closePath(); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
   if (muted) { ctx.beginPath(); ctx.moveTo(W - 23, 27); ctx.lineTo(W - 16, 37); ctx.moveTo(W - 16, 27); ctx.lineTo(W - 23, 37); ctx.stroke(); }
   else { ctx.beginPath(); ctx.arc(W - 27, 32, 6, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(W - 27, 32, 10, -0.9, 0.9); ctx.stroke(); }
+  ctx.restore();
+}
+function drawHUD() {
+  drawHudShade();
+  // высота и рекорд — в одних единицах
+  ctx.fillStyle = HUD_BG; rr(W / 2 - 74, 10, 148, 44, 14); ctx.fill();
+  text(meters + ' м', W / 2, 27, 24, '#ffe9a6');
+  const rec = bestM > 0 && meters > bestM ? ['новый рекорд!', '#7dff7a'] : [bestM ? 'рекорд ' + bestM + ' м' : 'забирайся выше', 'rgba(255,255,255,.7)'];
+  text(rec[0], W / 2, 45, 11, rec[1], 'center', 'normal');
+  // снежинки
+  ctx.fillStyle = HUD_BG; rr(10, 10, 84, 44, 14); ctx.fill();
+  flakeShape(32, 32, 10, t * 0.5, '#bff4ff', 2);
+  text(String(collected), 52, 33, 22, '#ffffff', 'left');
+  // пауза
+  if (state === 'play') {
+    ctx.fillStyle = HUD_BG; rr(W - 104, 10, 44, 44, 14); ctx.fill();
+    ctx.fillStyle = '#fff'; rr(W - 89, 22, 5, 20, 2); ctx.fill(); rr(W - 80, 22, 5, 20, 2); ctx.fill();
+  }
+  drawSoundBtn();
 
   // активные бонусы под счётчиком снежинок
   let bx = 26;
-  if (power.shield) { drawItem('shield', bx, 70, 0.8); bx += 32; }
-  if (power.springs > 0) { drawItem('springs', bx, 70, 0.8); text('×' + power.springs, bx + 14, 76, 12, '#ffffff', 'left'); bx += 46; }
-  if (power.rocket > 0) { drawItem('rocket', bx, 70, 0.8); ctx.fillStyle = '#ffd54a'; ctx.fillRect(bx + 14, 72, 30 * power.rocket / 2, 4); }
+  if (power.shield) { drawItem('shield', bx, 76, 0.8); bx += 32; }
+  if (power.springs > 0) { drawItem('springs', bx, 76, 0.8); text('×' + power.springs, bx + 14, 82, 12, '#ffffff', 'left'); bx += 46; }
+  if (power.rocket > 0) { drawItem('rocket', bx, 76, 0.8); ctx.fillStyle = '#ffd54a'; ctx.fillRect(bx + 14, 78, 30 * power.rocket / 2, 4); }
 
   // предупреждения о сосульках
   for (const ic of icicles) if (ic.warn > 0 && Math.sin(t * 20) > -0.2) {
     ctx.fillStyle = 'rgba(255,90,90,.9)';
-    ctx.beginPath(); ctx.moveTo(ic.x - 9, 70); ctx.lineTo(ic.x + 9, 70); ctx.lineTo(ic.x, 86); ctx.closePath(); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ic.x - 9, 66); ctx.lineTo(ic.x + 9, 66); ctx.lineTo(ic.x, 82); ctx.closePath(); ctx.fill();
   }
 
   // праздник на каждой сотне метров
@@ -1234,10 +1251,13 @@ function cta(s, y) {
 const buttons = [];
 function button(label, x, y, w, h, primary, act) {
   if (primary) {
+    ctx.fillStyle = '#b8500a'; rr(x, y + 3, w, h, h / 2); ctx.fill();          // кромка снизу — объём
     const g = ctx.createLinearGradient(0, y, 0, y + h);
-    g.addColorStop(0, '#ffb340'); g.addColorStop(1, '#f07a12');
+    g.addColorStop(0, '#ffc25a'); g.addColorStop(1, '#f5820f');
     ctx.fillStyle = g; rr(x, y, w, h, h / 2); ctx.fill();
-    text(label, x + w / 2, y + h / 2 + 1, 18, '#3a1500');
+    ctx.fillStyle = 'rgba(255,255,255,.28)'; rr(x + 12, y + 4, w - 24, h * 0.32, h * 0.16); ctx.fill();   // блик
+    ctx.font = `bold 19px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#4a1d00'; ctx.fillText(label, x + w / 2, y + h / 2 + 1);   // без тени: на оранжевом она грязнит
   } else {
     ctx.fillStyle = 'rgba(255,255,255,.08)'; rr(x, y, w, h, h / 2); ctx.fill();
     ctx.strokeStyle = 'rgba(255,210,120,.6)'; ctx.lineWidth = 2; rr(x, y, w, h, h / 2); ctx.stroke();
@@ -1453,14 +1473,7 @@ function drawPause() {
   button('Продолжить', 70, 362, 280, 48, true, () => { paused = false; });
   button('Закончить игру', 70, 418, 280, 44, false, () => { paused = false; lose('quit'); });
 }
-function drawHUDSoundOnly() {
-  ctx.fillStyle = 'rgba(5,10,30,.55)'; rr(W - 48, 14, 36, 36, 12); ctx.fill();
-  ctx.fillStyle = '#fff';
-  ctx.beginPath(); ctx.moveTo(W - 39, 27); ctx.lineTo(W - 34, 27); ctx.lineTo(W - 27, 21); ctx.lineTo(W - 27, 43); ctx.lineTo(W - 34, 37); ctx.lineTo(W - 39, 37); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = '#fff'; ctx.lineWidth = 2;
-  if (muted) { ctx.beginPath(); ctx.moveTo(W - 23, 27); ctx.lineTo(W - 16, 37); ctx.moveTo(W - 16, 27); ctx.lineTo(W - 23, 37); ctx.stroke(); }
-  else { ctx.beginPath(); ctx.arc(W - 27, 32, 6, -0.9, 0.9); ctx.stroke(); ctx.beginPath(); ctx.arc(W - 27, 32, 10, -0.9, 0.9); ctx.stroke(); }
-}
+function drawHUDSoundOnly() { drawSoundBtn(); }
 
 // ---------- запуск ----------
 genLevel(); resetPlayer(); camY = camBase();

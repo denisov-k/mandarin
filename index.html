@@ -25,7 +25,9 @@ let scale = 1, dpr = 1;
 // Качество: 3 — полное (плотность до 2), 2 — до 1.5, 1 — 1 и без тяжёлых эффектов, 0 — 0.75 и без эффектов.
 // Снижается само, если кадры не успевают (см. perfWatch), и запоминается на устройстве.
 const QDPR = [0.75, 1, 1.5, 2];
-let quality = (() => { try { const v = localStorage.getItem('mandarin_q'); return v === null ? 3 : +v; } catch (e) { return 3; } })();
+const Q_KEY = 'mandarin_q2';   // 'q' или 'q!' — «!» значит: снижать дальше бесполезно, больше не пробуем
+const qSaved = (() => { try { return localStorage.getItem(Q_KEY) || ''; } catch (e) { return ''; } })();
+let quality = qSaved ? clamp(parseInt(qSaved, 10) || 0, 0, 3) : 3;
 const lowFx = () => quality <= 1;
 function resize() {
   dpr = Math.min(window.devicePixelRatio || 1, QDPR[quality]);
@@ -77,7 +79,7 @@ let bestM = +(store.get('mandarin_best_m') || 0);          // лучшая вы�
 let enemies = [], balls = [], marks = [], windZones = [];
 let power = { rocket: 0, shield: false, springs: 0 };
 let wind = 0, windZone = null, fallT = 0, fallReason = '', ballCd = 0, bannerSub = '';
-const tilt = { avail: false, x: 0, supported: false };
+const tilt = { avail: false, x: 0, supported: false, ev: 0 };
 // В Telegram двигаемся наклоном. Касания для движения — только если акселерометра нет (старый Telegram, нет датчика).
 function useTilt() { return tilt.avail; }
 
@@ -94,7 +96,7 @@ if (TG) {
   if (TG.Accelerometer && TG.isVersionAtLeast && TG.isVersionAtLeast('8.0')) {
     TG.onEvent('accelerometerStarted', () => { tilt.avail = true; });
     TG.onEvent('accelerometerFailed', () => { tilt.avail = false; });
-    TG.onEvent('accelerometerChanged', () => { tilt.x = TG.Accelerometer.x || 0; tilt.avail = true; });
+    TG.onEvent('accelerometerChanged', () => { tilt.x = TG.Accelerometer.x || 0; tilt.avail = true; tilt.ev++; });
     tilt.supported = true;                                     // датчик запускается не сразу, но экран уже пишет «наклон»
     try { TG.Accelerometer.start({ refresh_rate: 33 }); } catch (e) {}
   }
@@ -1570,7 +1572,7 @@ function drawPausePanel() {
   text('Пауза', W / 2, 296, 36, '#ffe9a6');
   text(`${meters} м · снежинки ${collected}`, W / 2, 336, 15, 'rgba(255,255,255,.8)', 'center', 'normal');
   // для диагностики на слабых телефонах: кадров в секунду, мс на кадр (расчёт/рисование), качество
-  text(`${stat.fps} к/с · ${stat.upd.toFixed(1)}/${stat.rnd.toFixed(1)} мс · Q${quality} · ${cv.width}×${cv.height}`,
+  text(`${stat.fps} к/с · долгих ${stat.slowPct}% · ${stat.upd.toFixed(1)}/${stat.rnd.toFixed(1)} мс · акс ${stat.acc}/с · Q${quality}${perf.locked ? '!' : ''} · ${cv.width}×${cv.height}`,
     W / 2, 477, 11, 'rgba(255,255,255,.45)', 'center', 'normal');
   button('Продолжить', 70, 362, 280, 48, true, () => { paused = false; });
   button('Закончить игру', 70, 418, 280, 44, false, () => { paused = false; lose('quit'); });
@@ -1580,25 +1582,37 @@ function drawHUDSoundOnly() { drawSoundBtn(); }
 // ---------- запуск ----------
 genLevel(); resetPlayer(); camY = camBase();
 let last = performance.now();
-// Если в игре кадр в среднем дольше 1/48 с, на ступень снижаем качество (не чаще раза в 3 с)
-const perf = { sum: 0, n: 0, cool: 3 };
+// Если в игре кадр в среднем дольше 1/48 с, пробуем снизить качество на ступень (не чаще раза в 3 с).
+// Через 3 с сравниваем: если кадры не стали заметно короче, тормозит не рисование — возвращаем
+// прежнее качество и больше не снижаем (запоминается на устройстве).
+const perf = { sum: 0, n: 0, cool: 3, locked: qSaved.endsWith('!'), check: false, before: 0, prevQ: 0 };
 function perfWatch(raw) {
   if (state !== 'play' || paused || document.hidden || raw > 0.25) { perf.sum = perf.n = 0; return; }
   if (perf.cool > 0) { perf.cool -= raw; return; }
   perf.sum += raw; perf.n++;
   if (perf.n < 90) return;
   const avg = perf.sum / perf.n; perf.sum = perf.n = 0;
-  if (avg > 1 / 48 && quality > 0) {
-    quality--; store.set('mandarin_q', quality); perf.cool = 3; resize();
+  if (perf.check) {
+    perf.check = false;
+    if (avg > perf.before * 0.88) {                     // выигрыш меньше 12% — откат
+      quality = perf.prevQ; perf.locked = true; store.set(Q_KEY, quality + '!'); perf.cool = 3; resize();
+      return;
+    }
+  }
+  if (!perf.locked && avg > 1 / 48 && quality > 0) {
+    perf.before = avg; perf.prevQ = quality; perf.check = true;
+    quality--; store.set(Q_KEY, String(quality)); perf.cool = 3; resize();
   }
 }
-const stat = { fps: 0, upd: 0, rnd: 0, n: 0, time: 0, u: 0, r: 0 };
+const stat = { fps: 0, upd: 0, rnd: 0, n: 0, time: 0, u: 0, r: 0, slow: 0, slowPct: 0, acc: 0, ev0: 0 };
 function statTick(raw, u, r) {
   if (paused) return;                       // на паузе показываем цифры, снятые в игре
-  stat.n++; stat.time += raw; stat.u += u; stat.r += r;
+  stat.n++; stat.time += raw; stat.u += u; stat.r += r; if (raw > 0.02) stat.slow++;
   if (stat.time >= 1) {
     stat.fps = Math.round(stat.n / stat.time); stat.upd = stat.u / stat.n; stat.rnd = stat.r / stat.n;
-    stat.n = stat.time = stat.u = stat.r = 0;
+    stat.slowPct = Math.round(100 * stat.slow / stat.n);
+    stat.acc = Math.round((tilt.ev - stat.ev0) / stat.time); stat.ev0 = tilt.ev;
+    stat.n = stat.time = stat.u = stat.r = stat.slow = 0;
   }
 }
 function frame(now) {

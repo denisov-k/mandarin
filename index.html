@@ -1086,9 +1086,14 @@ let hatId = store.get('mandarin_hat') || 'santa', runBest = 0;
 function bestEver() { const me = marks.find(m => m.me); return Math.max(bestM, me ? me.meters : 0); }
 function unlocked(h) { return bestEver() >= h.m; }
 function curHat() { const h = HATS.find(h => h.id === hatId); return h && unlocked(h) ? h.id : 'santa'; }
+// Листаем все шапки; надеть можно только открытую, на закрытой остаётся прежняя
+let hatView = -1;
 function cycleHat(d) {
-  const open = HATS.filter(unlocked), i = open.findIndex(h => h.id === curHat());
-  hatId = open[(i + d + open.length) % open.length].id; store.set('mandarin_hat', hatId); sfx('tick');
+  if (hatView < 0) hatView = HATS.findIndex(h => h.id === curHat());
+  hatView = (hatView + d + HATS.length) % HATS.length;
+  const h = HATS[hatView];
+  if (unlocked(h)) { hatId = h.id; store.set('mandarin_hat', hatId); }
+  sfx('tick');
 }
 function drawHat(kind, r, sway) {
   ctx.save();
@@ -1141,13 +1146,20 @@ function drawHat(kind, r, sway) {
 function drawHatPreview(id, x, y, locked) {
   const r = 14;
   ctx.save(); ctx.translate(x, y);
-  if (locked) ctx.globalAlpha = 0.35;
+  if (locked) ctx.globalAlpha = 0.4;
   const g = ctx.createRadialGradient(-r * 0.35, -r * 0.4, r * 0.15, 0, 0, r);
   g.addColorStop(0, '#ffc45e'); g.addColorStop(0.6, '#ff9518'); g.addColorStop(1, '#e4620a');
   ctx.fillStyle = g; ctx.beginPath(); ctx.arc(0, 0, r, 0, 6.283); ctx.fill();
   ctx.fillStyle = '#2b1200'; ctx.beginPath(); ctx.arc(-4.5, 0, 1.8, 0, 6.283); ctx.arc(4.5, 0, 1.8, 0, 6.283); ctx.fill();
   ctx.strokeStyle = '#3a1a00'; ctx.lineWidth = 1.4; ctx.beginPath(); ctx.arc(0, 3, 3, 0.2 * Math.PI, 0.8 * Math.PI); ctx.stroke();
   drawHat(id, r, Math.sin(t * 6) * 1.2);
+  if (locked) {                                                // замок поверх
+    ctx.globalAlpha = 1;
+    ctx.strokeStyle = '#e8eefc'; ctx.lineWidth = 2.2;
+    ctx.beginPath(); ctx.arc(r * 0.55, r * 0.15, 4, Math.PI, 0); ctx.stroke();
+    ctx.fillStyle = '#e8eefc'; rr(r * 0.55 - 6, r * 0.15, 12, 10, 2); ctx.fill();
+    ctx.fillStyle = '#2a3150'; ctx.fillRect(r * 0.55 - 1, r * 0.15 + 3, 2, 4);
+  }
   ctx.restore();
 }
 
@@ -1356,11 +1368,14 @@ function drawTitle() {
   y += 24;
   // выбор шапки
   ctx.fillStyle = 'rgba(255,255,255,.07)'; rr(60, y - 22, W - 120, 44, 22); ctx.fill();
-  const open = HATS.filter(unlocked), cur = HATS.find(h => h.id === curHat()), next = HATS.find(h => !unlocked(h));
-  drawHatPreview(cur.id, 112, y + 3, false);
-  text('Шапка: ' + cur.name, 138, y - 3, 14, '#ffd27a', 'left');
-  text(next ? `следующая — ${next.name}, ${next.m} м` : 'открыты все шапки!', 138, y + 13, 11, 'rgba(255,255,255,.6)', 'left', 'normal');
-  if (open.length > 1) {
+  if (hatView < 0) hatView = HATS.findIndex(h => h.id === curHat());
+  const view = HATS[hatView], open = unlocked(view);
+  drawHatPreview(view.id, 112, y + 3, !open);
+  text('Шапка: ' + view.name, 138, y - 3, 14, open ? '#ffd27a' : 'rgba(255,255,255,.55)', 'left');
+  text(open ? (view.id === curHat() ? 'надета' : 'открыта') : `откроется на ${view.m} м`, 138, y + 13, 11, open ? 'rgba(160,255,170,.8)' : 'rgba(255,255,255,.55)', 'left', 'normal');
+  // точки: сколько шапок и где мы
+  HATS.forEach((h, i) => { ctx.fillStyle = i === hatView ? '#ffd27a' : (unlocked(h) ? 'rgba(255,255,255,.45)' : 'rgba(255,255,255,.15)'); ctx.beginPath(); ctx.arc(W / 2 - 24 + i * 12, y + 30, 2.6, 0, 6.283); ctx.fill(); });
+  {
     for (const [d, ax] of [[-1, 78], [1, W - 78]]) {
       ctx.fillStyle = '#ffb340'; ctx.beginPath(); ctx.moveTo(ax + d * 7, y); ctx.lineTo(ax - d * 4, y - 8); ctx.lineTo(ax - d * 4, y + 8); ctx.closePath(); ctx.fill();
     }
@@ -1368,7 +1383,7 @@ function drawTitle() {
     buttons.push({ x: W - 110, y: y - 24, w: 60, h: 48, act: () => cycleHat(1) });
     buttons.push({ x: 110, y: y - 24, w: W - 220, h: 48, act: () => cycleHat(1) });
   }
-  y += 40;
+  y += 46;
   if (best) { text('Твой рекорд: ' + best + (bestM ? ` (${bestM} м)` : ''), W / 2, y + 2, 14, '#bff4ff', 'center', 'normal'); y += 24; }
   button('Играть', 50, y, 190, 48, true, startGame);
   button('Рекорды', 252, y, 118, 48, false, openBoard);

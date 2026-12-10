@@ -19,10 +19,15 @@
 'use strict';
 // ---------- базовое ----------
 const W = 420; let H = 720;   // высота подстраивается под пропорции окна (720..940)
-const cv = document.getElementById('c'), ctx = cv.getContext('2d');
+const cv = document.getElementById('c'), ctx = cv.getContext('2d', { alpha: false });
 let scale = 1, dpr = 1;
+// Качество: 3 — полное (плотность до 2), 2 — до 1.5, 1 — 1 и без тяжёлых эффектов, 0 — 0.75 и без эффектов.
+// Снижается само, если кадры не успевают (см. perfWatch), и запоминается на устройстве.
+const QDPR = [0.75, 1, 1.5, 2];
+let quality = (() => { try { const v = localStorage.getItem('mandarin_q'); return v === null ? 3 : +v; } catch (e) { return 3; } })();
+const lowFx = () => quality <= 1;
 function resize() {
-  dpr = Math.min(window.devicePixelRatio || 1, 2);
+  dpr = Math.min(window.devicePixelRatio || 1, QDPR[quality]);
   H = Math.round(Math.min(940, Math.max(720, W * innerHeight / Math.max(1, innerWidth))));
   scale = Math.min(innerWidth / W, innerHeight / H);
   const frameless = innerWidth < 600 || document.documentElement.classList.contains("tg");
@@ -716,13 +721,13 @@ function drawBg() {
     ctx.fill();
   }
   ctx.globalAlpha = 1;
-  drawAurora(clamp((mt - 600) / 300, 0, 1) * clamp((2600 - mt) / 500, 0, 1), rise);
+  if (!lowFx()) drawAurora(clamp((mt - 600) / 300, 0, 1) * clamp((2600 - mt) / 500, 0, 1), rise);
   drawSpace(space, rise);
   ctx.globalAlpha = clamp((1600 - mt) / 400, 0, 1);       // луна уходит, когда начинается космос
 
   // луна
   const my = safeTop + 125 - rise * 0.02;                  // ниже верхней панели, сколько бы места ни заняли кнопки Telegram
-  ctx.drawImage(SPR.moonGlow, 240, my - 90, 180, 180);
+  if (!lowFx()) ctx.drawImage(SPR.moonGlow, 240, my - 90, 180, 180);
   ctx.fillStyle = '#fff3cf'; ctx.beginPath(); ctx.arc(330, my, 28, 0, 6.283); ctx.fill();
   ctx.fillStyle = 'rgba(220,200,150,.5)';
   ctx.beginPath(); ctx.arc(320, my - 6, 5, 0, 6.283); ctx.arc(340, my + 8, 4, 0, 6.283); ctx.fill();
@@ -731,11 +736,16 @@ function drawBg() {
   // большая ёлка вдалеке
   const base = H + 200 - rise * 0.15, th = 1200, cx = W / 2;
   ctx.fillStyle = 'rgba(25,75,60,.33)';
+  if (lowFx()) ctx.beginPath();
   for (let i = 0; i < 6; i++) {
     const y0 = base - th + i * (th / 6), w0 = 40 + i * 52;
-    ctx.beginPath(); ctx.moveTo(cx, y0); ctx.lineTo(cx - w0 - 40, y0 + th / 6 + 40); ctx.lineTo(cx + w0 + 40, y0 + th / 6 + 40); ctx.closePath(); ctx.fill();
+    if (y0 > H || y0 + th / 6 + 40 < 0) continue;            // ярус за экраном
+    if (!lowFx()) ctx.beginPath();
+    ctx.moveTo(cx, y0); ctx.lineTo(cx - w0 - 40, y0 + th / 6 + 40); ctx.lineTo(cx + w0 + 40, y0 + th / 6 + 40); ctx.closePath();
+    if (!lowFx()) ctx.fill();
   }
-  drawClouds(clamp((mt - 120) / 150, 0, 1) * clamp((1200 - mt) / 300, 0, 1), rise);
+  if (lowFx()) ctx.fill();
+  if (!lowFx()) drawClouds(clamp((mt - 120) / 150, 0, 1) * clamp((1200 - mt) / 300, 0, 1), rise);
   // городок внизу
   const hb = H - 18 - rise * 0.35;
   if (hb - 140 < H) {
@@ -835,7 +845,8 @@ function drawMarks() {
 function drawSnow() {
   ctx.fillStyle = 'rgba(255,255,255,.85)';
   ctx.beginPath();
-  for (const s of snow) { ctx.moveTo(s.x + s.s, s.y); ctx.arc(s.x, s.y, s.s, 0, 6.283); }
+  const step = lowFx() ? 2 : 1;
+  for (let i = 0; i < snow.length; i += step) { const s = snow[i]; ctx.moveTo(s.x + s.s, s.y); ctx.arc(s.x, s.y, s.s, 0, 6.283); }
   ctx.fill();
 }
 
@@ -864,7 +875,8 @@ function drawPlatform(p) {
   }
   if (p.type === 'fest') {
     ctx.globalAlpha = 0.22 + 0.1 * Math.sin(t * 3);
-    ctx.drawImage(SPR.festGlow, W / 2 - 140, sy - 140, 280, 280); ctx.globalAlpha = 1;
+    if (!lowFx()) ctx.drawImage(SPR.festGlow, W / 2 - 140, sy - 140, 280, 280);
+    ctx.globalAlpha = 1;
     ctx.fillStyle = '#7a5208'; rr(x, sy + 4, w, 16, 8); ctx.fill();
     const gg = ctx.createLinearGradient(0, sy, 0, sy + 16);
     gg.addColorStop(0, '#ffe27a'); gg.addColorStop(1, '#d99a1a');
@@ -1239,7 +1251,7 @@ function drawSoundBtn() {
   ctx.restore();
 }
 function drawHUD() {
-  drawHudShade();
+  if (!lowFx()) drawHudShade();
   // высота и рекорд — в одних единицах
   ctx.fillStyle = HUD_BG; rr(W / 2 - 74, 10, 148, 44, 14); ctx.fill();
   text(meters + ' м', W / 2, 27, 24, '#ffe9a6');
@@ -1479,7 +1491,7 @@ function drawBoard() {
 // ---------- кадр ----------
 function render() {
   ctx.setTransform(scale * dpr, 0, 0, scale * dpr, 0, 0);
-  ctx.clearRect(0, 0, W, H);
+  if (shake > 0) { ctx.fillStyle = '#070b1e'; ctx.fillRect(0, 0, W, H); }   // фон и так закрашивает всё; при тряске края
   ctx.save();
   if (shake > 0) ctx.translate(rand(-4, 4) * shake * 3, rand(-4, 4) * shake * 3);
   drawBg();
@@ -1499,7 +1511,7 @@ function render() {
     g.addColorStop(0, '#e8f8ff'); g.addColorStop(1, '#7cc4f0');
     ctx.fillStyle = g; ctx.beginPath(); ctx.moveTo(ic.x - 8, sy); ctx.lineTo(ic.x + 8, sy); ctx.lineTo(ic.x, sy + 32); ctx.closePath(); ctx.fill();
   }
-  ctx.globalCompositeOperation = 'lighter';
+  if (!lowFx()) ctx.globalCompositeOperation = 'lighter';
   for (const p of parts) {
     ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.c;
     ctx.beginPath(); ctx.arc(p.x, p.y - camY, p.s, 0, 6.283); ctx.fill();
@@ -1538,8 +1550,22 @@ function drawHUDSoundOnly() { drawSoundBtn(); }
 // ---------- запуск ----------
 genLevel(); resetPlayer(); camY = camBase();
 let last = performance.now();
+// Если в игре кадр в среднем дольше 1/48 с, на ступень снижаем качество (не чаще раза в 3 с)
+const perf = { sum: 0, n: 0, cool: 3 };
+function perfWatch(raw) {
+  if (state !== 'play' || paused || document.hidden || raw > 0.25) { perf.sum = perf.n = 0; return; }
+  if (perf.cool > 0) { perf.cool -= raw; return; }
+  perf.sum += raw; perf.n++;
+  if (perf.n < 90) return;
+  const avg = perf.sum / perf.n; perf.sum = perf.n = 0;
+  if (avg > 1 / 48 && quality > 0) {
+    quality--; store.set('mandarin_q', quality); perf.cool = 3; resize();
+  }
+}
 function frame(now) {
-  const dt = Math.min(0.033, (now - last) / 1000); last = now;
+  const raw = (now - last) / 1000;
+  const dt = Math.min(0.033, raw); last = now;
+  perfWatch(raw);
   update(dt); render(); musicTick();
   requestAnimationFrame(frame);
 }
